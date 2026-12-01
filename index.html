@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>DJWebview Bridge 能力测试</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px 16px 40px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172033; background: #f4f6fa; }
+    main { max-width: 640px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .description { color: #667085; line-height: 1.5; }
+    .status, .card, .result { margin-bottom: 12px; padding: 14px; border: 1px solid #d8deea; border-radius: 12px; background: #fff; }
+    .status { color: #a15c00; font-weight: 600; }
+    .status.ready { color: #087443; background: #ecfdf3; border-color: #a6f4c5; }
+    .status.error { color: #b42318; background: #fef3f2; border-color: #fecdca; }
+    .card h2 { margin: 0 0 6px; font-size: 16px; }
+    .card p { margin: 0 0 12px; color: #667085; font-size: 14px; line-height: 1.4; }
+    input, button { width: 100%; min-height: 44px; border-radius: 8px; font: inherit; }
+    input { margin-bottom: 10px; padding: 10px 12px; border: 1px solid #b7c0d1; }
+    button { border: 0; padding: 10px 14px; color: #fff; background: #2563eb; font-weight: 600; }
+    .result { min-height: 120px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>DJWebview Bridge Test</h1>
+    <p class="description">仅测试不返回账号、Token、订单或消息正文的 Bridge 能力。所有调用均由按钮手动触发。</p>
+    <div id="status" class="status">正在等待 WebViewJavascriptBridge…</div>
+    <section class="card"><h2>getDriverState</h2><p>读取司机当前工作状态数字。</p><button data-handler="getDriverState">调用</button></section>
+    <section class="card"><h2>getClientInfo</h2><p>预期返回包含 bizType 261 的 JSON 字符串。</p><button data-handler="getClientInfo">调用</button></section>
+    <section class="card"><h2>getImApolloSwitch</h2><p>读取 IM Apollo 开关状态。</p><button data-handler="getImApolloSwitch">调用</button></section>
+    <section class="card"><h2>getApolloToggle</h2><p>Apollo Key 只在当前页面使用，不保存或上传。</p><input id="apollo-key" autocomplete="off" placeholder="输入 Apollo Key"><button id="apollo-button">调用</button></section>
+    <section class="card"><h2>getUnReadInfoCount</h2><p>只读取未读数量，不读取消息正文。</p><button data-handler="getUnReadInfoCount">调用</button></section>
+    <h2>测试结果</h2>
+    <pre id="result" class="result">等待调用…</pre>
+  </main>
+  <script>
+    (() => {
+      const status = document.getElementById('status');
+      const result = document.getElementById('result');
+      const apolloKey = document.getElementById('apollo-key');
+      let bridge = null;
+      const show = (name, value) => {
+        let formatted = value;
+        if (typeof value !== 'string') formatted = JSON.stringify(value, null, 2);
+        else { try { formatted = JSON.stringify(JSON.parse(value), null, 2); } catch (_) {} }
+        result.textContent = `[${new Date().toLocaleTimeString()}] ${name}\n${formatted}`;
+      };
+      const callNative = (name, data = null) => {
+        if (!bridge) return show(name, 'Bridge 尚未初始化');
+        let completed = false;
+        bridge.callHandler(name, data, response => { completed = true; show(name, response); });
+        setTimeout(() => { if (!completed) show(name, '5 秒内未收到回调'); }, 5000);
+      };
+      const setupBridge = callback => {
+        if (window.WebViewJavascriptBridge) return callback(window.WebViewJavascriptBridge);
+        if (window.WVJBCallbacks) return window.WVJBCallbacks.push(callback);
+        window.WVJBCallbacks = [callback];
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = 'https://__bridge_loaded__';
+        document.documentElement.appendChild(iframe);
+        setTimeout(() => iframe.remove(), 0);
+      };
+      document.querySelectorAll('[data-handler]').forEach(button => button.addEventListener('click', () => callNative(button.dataset.handler)));
+      document.getElementById('apollo-button').addEventListener('click', () => {
+        const key = apolloKey.value.trim();
+        if (!key) return show('getApolloToggle', '请先输入 Apollo Key');
+        callNative('getApolloToggle', key);
+      });
+      setupBridge(readyBridge => { bridge = readyBridge; status.textContent = 'WebViewJavascriptBridge 已连接'; status.className = 'status ready'; });
+      setTimeout(() => { if (!bridge) { status.textContent = '未连接 Bridge，请确认页面运行在司机端 DJWebview 中'; status.className = 'status error'; } }, 5000);
+    })();
+  </script>
+</body>
+</html>
